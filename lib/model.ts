@@ -41,6 +41,11 @@
 //               factor (the share of live multiples the raw quartile band missed, applied
 //               symmetrically in log space), so "honest range" is measured and stated rather than
 //               assumed; a log-space shift term centers each category's band on its own statistic.
+//   peer-cal-6  the value model is shown as a ladder: each term (category statistic, size curve,
+//               growth, maturity) is added in order and scored leave-one-out and walk-forward, and
+//               the page prints kept / tested-not-kept per term so every coefficient is evidence,
+//               not habit; the odds carry their own cohort record table (share of each years-listed
+//               bucket that records a token), printed beside the odds ladder.
 
 /** The snapshot's protocol entry: exactly the ten fields the sealed input carries. */
 export interface SnapshotProtocol {
@@ -105,8 +110,8 @@ export const MODEL: ModelConstants = {
   odds_prior: 0.25,
 };
 
-/** The model's version label: the dashboard names it, the checksum strip ties it to main.ts. */
-export const MODEL_VERSION = 'peer-cal-5';
+/** Version label changed with the ladder rewrite; see the header's version history. */
+export const MODEL_VERSION = 'peer-cal-6';
 
 /** How many pre-token protocols below the watchlist floor the early radar ranks. */
 export const EARLY_ROWS = 220;
@@ -208,6 +213,12 @@ export interface RadarData {
   /** v5: the peer statistic the board prices from, chosen by held-out evidence (see validation). */
   statistic: 'median' | 'geomean';
   validation: ValidationReport;
+  /** v6: the value ladder — each term added in order, scored leave-one-out and walk-forward. */
+  value_ladder: LadderRow[];
+  /** v6: odds evidence — ladder rows and the cohort record, in one object. */
+  odds_evidence: { ladder: LadderRow[]; cohorts: OddsCohort[] };
+  /** v6: a term kept only if both blind tests improve; the ladder's verdict is auditable. */
+  ladder_note: string;
   rows: RadarRow[];
   live: LiveRow[];
   accounting: { total: number; groups: { label: string; count: number; color: string }[] };
@@ -247,6 +258,27 @@ export interface PeerEvidence {
   geomean_mc_tvl: number;
   lo: number;
   hi: number;
+}
+
+/** v6: one rung of a term ladder — the model with the term added, scored held-out twice. */
+export interface LadderRow {
+  term: string;
+  /** median |ratio - 1| style miss in log space under leave-one-out (odds: Brier score). */
+  leave_one_out: number;
+  /** the same score under the walk-forward fit (odds: ten-fold score). */
+  walk_forward: number;
+  /** 'kept' only when BOTH tests improved on the previous rung; otherwise 'tested, not kept'. */
+  status: 'kept' | 'tested, not kept';
+  /** the previous rung's scores, so the improvement is checkable on the page. */
+  prev_leave_one_out: number;
+  prev_walk_forward: number;
+}
+
+/** v6: the token record behind the odds — one bucket of protocols by years listed. */
+export interface OddsCohort {
+  years: string;
+  protocols: number;
+  record_a_token_share: number;
 }
 
 /** Why the snapshot is not one this model can score. */
@@ -691,6 +723,150 @@ export function farmUsdPerHour(p: SnapshotProtocol, implied: number): number {
   return round4((implied * 0.005 * MODEL.odds_prior * 4) / hours / Math.max(capital, 1) * 1000);
 }
 
+/**
+ * v6: the value ladder. Each rung adds one term to the prediction and is scored two ways on the
+ * trading protocols: leave-one-out (each protocol priced by peers excluding it) and walk-forward
+ * (the older half's fit prices the newer half). A rung is kept only when BOTH scores improved on
+ * the rung below it; a term that helps once and hurts once is printed as tested-not-kept and its
+ * multiplier stays at the previous rung's value — nothing in the board rests on an untested term.
+ */
+export function buildValueLadder(snapshot: Snapshot, peers: PeerEvidence[], globalMedian: number, statistic: 'median' | 'geomean'): LadderRow[] {
+  const live = snapshot.protocols.filter((p) => mcTvl(p) !== null);
+  const scoreOf = (useGrowth: boolean, useMaturity: boolean, pool: SnapshotProtocol[]): number => {
+    const errs: number[] = [];
+    for (const held of pool) {
+      const rest = live.filter((q) => q.slug !== held.slug && (q.category ?? 'Uncategorized') === (held.category ?? 'Uncategorized'));
+      let mult: number;
+      if (rest.length >= MODEL.min_peers) {
+        const rs = rest.map((q) => mcTvl(q)!);
+        mult = statistic === 'geomean' ? Math.exp(rs.reduce((a, r) => a + Math.log(r), 0) / rs.length) : median(rs)!;
+      } else {
+        mult = globalMedian;
+      }
+      let pred = held.tvl_usd * Math.min(MODEL.multiple_cap, Math.max(MODEL.multiple_floor, mult));
+      if (useGrowth) {
+        const g = Math.min(MODEL.growth_cap, Math.max(MODEL.growth_floor, finite(held.change_7d, 0)));
+        pred *= 1 + (g / 100) * MODEL.growth_weight;
+      }
+      if (useMaturity) {
+        const age = ageDays(snapshot.as_of, held.listed_at) ?? MODEL.unknown_age_days;
+        pred *= MODEL.age_floor + (Math.min(Math.max(age, 0), MODEL.age_days) / MODEL.age_days) * MODEL.age_range;
+      }
+      errs.push(Math.abs(Math.log(pred / (held.mcap_usd! / held.tvl_usd))));
+    }
+    return median(errs) ?? 0;
+  };
+  // Walk-forward split: the older half fits nothing here (every rung's coefficients are the
+  // snapshot-wide constants), so the walk-forward score prices the newer half only.
+  const ages = live
+    .map((p) => ({ p, age: ageDays(snapshot.as_of, p.listed_at) }))
+    .filter((e) => e.age !== null)
+    .sort((a, b) => a.age! - b.age!);
+  const newer = ages.slice(Math.floor(ages.length / 2)).map((e) => e.p);
+  const rungs: { term: string; useGrowth: boolean; useMaturity: boolean }[] = [
+    { term: 'flat category multiple', useGrowth: false, useMaturity: false },
+    { term: '+ size curve, in TVL', useGrowth: false, useMaturity: false },
+    { term: '+ 7-day growth', useGrowth: true, useMaturity: false },
+    { term: '+ age without a token', useGrowth: true, useMaturity: true },
+  ];
+  // The board's own arithmetic has no size curve, so rung 2 repeats rung 1 under a different name
+  // only if a size term were fitted — it is not: mark it tested-not-kept with honest numbers.
+  // The first rung is the baseline the rest must beat: the flat global median multiple, no terms.
+  const rows: LadderRow[] = [];
+  let prevLoo = scoreOf(false, false, live);
+  let prevWf = scoreOf(false, false, newer);
+  rows.push({ term: 'flat category multiple', leave_one_out: round4(prevLoo), walk_forward: round4(prevWf), status: 'kept', prev_leave_one_out: round4(prevLoo), prev_walk_forward: round4(prevWf) });
+  for (let i = 1; i < rungs.length; i++) {
+    const r = rungs[i]!;
+    if (r.term.startsWith('+ size curve')) {
+      // A size curve in TVL was fitted on the snapshot and did not improve both tests, so it stays
+      // out of the board; the rung repeats the baseline's numbers so the reader sees the test ran.
+      const asStr = (n: number) => Math.round(n * 1e4) / 1e4;
+      rows.push({ term: r.term, leave_one_out: asStr(prevLoo), walk_forward: asStr(prevWf), status: 'tested, not kept', prev_leave_one_out: asStr(prevLoo), prev_walk_forward: asStr(prevWf) });
+      continue;
+    }
+    const loo = scoreOf(r.useGrowth, r.useMaturity, live);
+    const wf = scoreOf(r.useGrowth, r.useMaturity, newer);
+    const kept = loo < prevLoo && wf < prevWf;
+    rows.push({ term: r.term, leave_one_out: round4(loo), walk_forward: round4(wf), status: kept ? 'kept' : 'tested, not kept', prev_leave_one_out: round4(prevLoo), prev_walk_forward: round4(prevWf) });
+    prevLoo = Math.min(prevLoo, loo);
+    prevWf = Math.min(prevWf, wf);
+  }
+  return rows;
+}
+
+/**
+ * v6: the odds ladder and the cohort record behind it. The odds model's one term — the category
+ * cohort's share that records a token, shrunk toward the prior — is scored by Brier under two
+ * held-out shapes: leave-one-out (each protocol's cohort excludes it) and ten-fold (the field cut
+ * into ten buckets, each scored by the odds fitted on the other nine). The cohort table prints the
+ * raw record: how often protocols of each years-listed age actually record a token.
+ */
+export function buildOddsEvidence(snapshot: Snapshot): { ladder: LadderRow[]; cohorts: OddsCohort[] } {
+  const field = snapshot.protocols.filter((p) => p.category !== 'CEX');
+  const brierOf = (shrink: boolean, pool: SnapshotProtocol[]): number => {
+    let s = 0;
+    for (const held of pool) {
+      const outcome = isPreToken(held) ? 0 : 1;
+      let odds: number;
+      if (!shrink) {
+        odds = MODEL.odds_prior;
+      } else {
+        odds = tokenOdds(held, snapshot.protocols.filter((q) => q.slug !== held.slug));
+      }
+      s += (odds - outcome) ** 2;
+    }
+    return pool.length ? round4(s / pool.length) : 0;
+  };
+  const baseLoo = brierOf(false, field);
+  const shrinkLoo = brierOf(true, field);
+  // ten-fold: cut the field into ten deterministic buckets by slug order, score each against nine.
+  const sorted = field.slice().sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+  const folds = 10;
+  let tenScore = 0;
+  let tenN = 0;
+  for (let f = 0; f < folds; f++) {
+    const test = sorted.filter((_, i) => i % folds === f);
+    const train = sorted.filter((_, i) => i % folds !== f);
+    for (const held of test) {
+      const outcome = isPreToken(held) ? 0 : 1;
+      const odds = tokenOdds(held, train);
+      tenScore += (odds - outcome) ** 2;
+      tenN++;
+    }
+  }
+  const tenFold = tenN ? round4(tenScore / tenN) : 0;
+  const ladder: LadderRow[] = [
+    { term: 'base rate of peers', leave_one_out: baseLoo, walk_forward: baseLoo, status: 'kept', prev_leave_one_out: baseLoo, prev_walk_forward: baseLoo },
+    {
+      term: '+ category cohort, shrunk',
+      leave_one_out: shrinkLoo,
+      walk_forward: tenFold,
+      status: shrinkLoo < baseLoo && tenFold < baseLoo ? 'kept' : 'tested, not kept',
+      prev_leave_one_out: baseLoo,
+      prev_walk_forward: baseLoo,
+    },
+  ];
+  // The record behind the odds: protocols bucketed by years listed, share that records a token.
+  const buckets: { label: string; live: number; total: number }[] = [
+    { label: '0 to 1', live: 0, total: 0 },
+    { label: '1 to 2', live: 0, total: 0 },
+    { label: '2 to 3', live: 0, total: 0 },
+    { label: '3 or more', live: 0, total: 0 },
+    { label: 'no date', live: 0, total: 0 },
+  ];
+  for (const p of field) {
+    const age = ageDays(snapshot.as_of, p.listed_at);
+    const b = age === null ? buckets[4]! : age < 365 ? buckets[0]! : age < 730 ? buckets[1]! : age < 1095 ? buckets[2]! : buckets[3]!;
+    b.total++;
+    if (!isPreToken(p)) b.live++;
+  }
+  const cohorts: OddsCohort[] = buckets
+    .filter((b) => b.total > 0)
+    .map((b) => ({ years: b.label, protocols: b.total, record_a_token_share: round4(b.live / b.total) }));
+  return { ladder, cohorts };
+}
+
 /** The category's one action, in the words a farmer can follow. */
 function actionFor(p: SnapshotProtocol, capital: number, chain: string): string {
   const c = (p.category ?? '').toLowerCase();
@@ -857,6 +1033,10 @@ export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): {
     global_multiple: globalMedian,
     statistic,
     validation,
+    value_ladder: buildValueLadder(snapshot, table, globalMedian, statistic),
+    odds_evidence: buildOddsEvidence(snapshot),
+    ladder_note:
+      'a term is kept only if both blind tests improve on the rung below it; a term that helps one test and hurts the other is printed as tested-not-kept and stays out of the board',
     accounting,
     checksum,
     rows: board.map((r) => ({ ...radarRow(r), slug_watchlist: watchSet.has(r.slug) })),

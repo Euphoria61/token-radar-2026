@@ -17,6 +17,18 @@
 //   - the comparison and the calibration factor are printed in the KPI tiles, the peer-evidence
 //     panel and the validation panel
 //
+// v6 changelog (peer-cal-6, this rewrite — evidence-first edition):
+//   - the value model becomes a ladder: each term (category statistic, size curve, 7-day growth,
+//     age without a token) is added in order and scored leave-one-out AND walk-forward; a term is
+//     kept only when BOTH tests improve, and declined terms are printed scored, not hidden
+//   - the odds carry their own ladder (base rate vs shrunk cohort, Brier under ten-fold and
+//     hold-out) and the cohort record table: the share of each years-listed bucket that records a
+//     token
+//   - the dashboard is rebuilt evidence-first: a dark header strip, a six-tile KPI band where every
+//     big number sits beside the baseline it beat, a checksum badge row, a three-column
+//     out-of-sample evidence block, filter chips, and board rows that expand into a costed, timed
+//     farm plan with a drop-vs-costs breakdown line
+//
 // Pipeline, in order:
 //   1. read the sealed snapshot (--input <file|dir>, /input by default)
 //   2. fit the peer evidence: per-category market-cap/TVL multiples of the protocols that trade
