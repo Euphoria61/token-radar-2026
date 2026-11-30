@@ -168,6 +168,21 @@ tbody tr[data-selected="true"] { background: color-mix(in srgb, var(--accent) 8%
 .status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 caption.sub { caption-side: top; text-align: left; padding: var(--step-2) var(--step-3); }
 
+/* ---- caps vs bands scatter ---- */
+.scatter-panel { margin-top: var(--step-3); padding: var(--step-4); }
+.scatter-panel .sub { margin-top: var(--step-1); display: block; }
+.scatter-wrap { margin-top: var(--step-3); }
+.scatter { width: 100%; height: auto; display: block; background: #14181f; border-radius: var(--radius-panel); }
+.sc-dot { stroke: #0c0f14; stroke-width: 1; }
+.sc-dot.sc-go { fill: #7dd87d; }
+.sc-dot.sc-marginal { fill: #e0b64f; }
+.sc-dot.sc-skip { fill: #c96a5a; }
+.sc-band { stroke-width: 1.4; opacity: 0.85; }
+.sc-band.sc-go { stroke: #7dd87d; }
+.sc-band.sc-marginal { stroke: #e0b64f; }
+.sc-band.sc-skip { stroke: #c96a5a; }
+.scatter-panel .legend { display: flex; gap: var(--step-4); margin-top: var(--step-2); font-size: 12px; color: var(--muted); }
+
 /* ---- model panel ---- */
 .model { margin-top: var(--step-4); padding: var(--step-5); display: grid; gap: var(--step-3); }
 .formula { font-family: var(--font-num); font-size: 12.5px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }

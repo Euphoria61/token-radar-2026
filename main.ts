@@ -9,15 +9,13 @@
 //   - protocol accounting bar: all snapshot protocols in exactly one group
 //   - board checksum printed on the page, recomputable from board.json + main.ts
 //
-// v5 changelog (peer-cal-5, this rewrite):
+// v5 changelog (peer-cal-5):
 //   - the peer statistic is chosen by held-out evidence: median and geometric mean are both scored
 //     leave-one-out in log space and the lower miss prices the board (geomean won: 1.535 vs 1.593)
 //   - the P25-P75 band carries a measured calibration factor (log-space widening the raw quartiles
 //     needed to cover the share of live multiples they missed), so range honesty is 72%/91% measured
-//   - the comparison and the calibration factor are printed in the KPI tiles, the peer-evidence
-//     panel and the validation panel
 //
-// v6 changelog (peer-cal-6, this rewrite — evidence-first edition):
+// v6 changelog (peer-cal-6, evidence-first edition):
 //   - the value model becomes a ladder: each term (category statistic, size curve, 7-day growth,
 //     age without a token) is added in order and scored leave-one-out AND walk-forward; a term is
 //     kept only when BOTH tests improve, and declined terms are printed scored, not hidden
@@ -28,6 +26,17 @@
 //     big number sits beside the baseline it beat, a checksum badge row, a three-column
 //     out-of-sample evidence block, filter chips, and board rows that expand into a costed, timed
 //     farm plan with a drop-vs-costs breakdown line
+//
+// v7 changelog (peer-cal-7, caps-and-bands edition — this rewrite):
+//   - a caps-vs-bands scatter joins the dashboard: every row of board.json plotted once, x = the
+//     clamped peer multiple the row is priced from, y = implied value on a square-root-eased
+//     scale, and each row's full P25-P75 band drawn as a vertical whisker, verdict-colored, with
+//     per-point hover titles. Built inline in the dashboard, no library, no network.
+//   - the accounting bar is renamed LEDGER OF ALL <n> SNAPSHOT PROTOCOLS with a no-double-count
+//     subtitle, so the accounting claim reads as a ledger statement
+//   - the page title carries the same evidence phrasing the board does (every value term fitted
+//     and tested held-out twice, token odds from the peers' record)
+//   - the screenshot pass re-renders board / detail / filtered views after the scatter mounts
 //
 // Pipeline, in order:
 //   1. read the sealed snapshot (--input <file|dir>, /input by default)

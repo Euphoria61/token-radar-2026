@@ -1,9 +1,10 @@
-// Launch Radar's plain dashboard (v6, evidence-first edition). Reads window.RADAR (written beside
+// Launch Radar's plain dashboard (v7, caps-and-bands edition). Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders: a dark header strip, a KPI band where every big number sits
 // beside the baseline it beat, a protocol accounting bar, a checksum badge row, a three-column
-// out-of-sample evidence block (value ladder / odds ladder / cohort record), filter chips and a
-// plan slider, and the board with an expandable farm plan and a costed fee breakdown per row.
-// No network: every byte it shows is in data.js.
+// out-of-sample evidence block (value ladder / odds ladder / cohort record), a caps-vs-bands
+// scatter (every row's implied value against its peer multiple with the P25-P75 whisker drawn),
+// filter chips and a plan slider, and the board with an expandable farm plan and a costed fee
+// breakdown per row. No network: every byte it shows is in data.js.
 (function () {
   'use strict';
 
@@ -258,7 +259,7 @@
       return el('span', null, el('i', { class: 'dot', style: 'background:' + g.color }), g.label + ' ' + g.count);
     }));
     return el('section', { class: 'panel accounting' },
-      el('div', { class: 'acct-head' }, el('b', { text: 'PROTOCOL ACCOUNTING' }), el('span', { class: 'sub', text: 'ledger of · all ' + total + ' snapshot protocols, each in exactly one group; implied on the board $' + fmtUsd(DATA.rows.reduce(function (s, r) { return s + r.implied_value_usd; }, 0)).slice(1) + 'M' })),
+      el('div', { class: 'acct-head' }, el('b', { text: 'LEDGER OF ALL ' + total + ' SNAPSHOT PROTOCOLS' }), el('span', { class: 'sub', text: 'one ledger, no double-count · every protocol in exactly one group · implied on the board $' + fmtUsd(DATA.rows.reduce(function (s, r) { return s + r.implied_value_usd; }, 0)).slice(1) + 'M' })),
       bar, legend
     );
   }
@@ -567,6 +568,68 @@
     );
   }
 
+  // ---- caps vs bands scatter: implied value against the peer multiple, band drawn as a whisker ----
+  // Every row of board.json plotted once, in SVG, no library: x = clamped peer multiple,
+  // y = implied value (log-ish squash), and a vertical bar from P25 to P75 so the reader can see
+  // which rows' whole band sits where. Guard rails: rows with no peer multiple plot at the global.
+  function scatterPanel() {
+    var W = 960, H = 380, pad = { l: 64, r: 16, t: 28, b: 44 };
+    var rows = DATA.rows.filter(function (r) { return r.tvl_usd > 0; });
+    var maxMult = 0, maxImp = 0;
+    rows.forEach(function (r) {
+      var m = r.peer_multiple === null || r.peer_multiple === undefined ? DATA.global_multiple : r.peer_multiple;
+      if (m > maxMult) maxMult = m;
+      if (r.implied_value_usd > maxImp) maxImp = r.implied_value_usd;
+      if (r.implied_hi75_usd > maxImp) maxImp = r.implied_hi75_usd;
+    });
+    var loMult = Math.min(1, DATA.model ? DATA.model.multiple_floor : 1);
+    function x(m) { return pad.l + (Math.min(m, maxMult) - loMult) / (maxMult - loMult) * (W - pad.l - pad.r); }
+    function yImp(v) {
+      // squash: value space is heavy-tailed, so plot position = fraction of the max, eased
+      var f = Math.pow(Math.min(v, maxImp) / maxImp, 0.5);
+      return H - pad.b - f * (H - pad.t - pad.b);
+    }
+    var svg = ['<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Implied value against peer multiple with P25 to P75 bands" class="scatter">'];
+    // gridlines on the multiple axis
+    var ticks = 6;
+    for (var t = 0; t <= ticks; t++) {
+      var mv = loMult + (maxMult - loMult) * t / ticks;
+      var px = x(mv);
+      svg.push('<line x1="' + px.toFixed(1) + '" y1="' + pad.t + '" x2="' + px.toFixed(1) + '" y2="' + (H - pad.b) + '" stroke="rgba(230,225,210,0.12)"/>');
+      svg.push('<text x="' + px.toFixed(1) + '" y="' + (H - pad.b + 16) + '" fill="#8a857a" font-size="11" text-anchor="middle">' + mv.toFixed(1) + 'x</text>');
+    }
+    for (var g = 0; g <= 4; g++) {
+      var gv = maxImp * Math.pow(g / 4, 2); // match the eased y scale
+      var py = yImp(gv);
+      svg.push('<line x1="' + pad.l + '" y1="' + py.toFixed(1) + '" x2="' + (W - pad.r) + '" y2="' + py.toFixed(1) + '" stroke="rgba(230,225,210,0.08)"/>');
+      svg.push('<text x="' + (pad.l - 6) + '" y="' + (py + 4).toFixed(1) + '" fill="#8a857a" font-size="11" text-anchor="end">' + fmtUsd(gv) + '</text>');
+    }
+    // one mark per row: whisker P25-P75, dot at implied
+    rows.forEach(function (r) {
+      var m = r.peer_multiple === null || r.peer_multiple === undefined ? DATA.global_multiple : r.peer_multiple;
+      var px = x(m), py = yImp(r.implied_value_usd);
+      var yLo = yImp(r.implied_lo25_usd), yHi = yImp(r.implied_hi75_usd);
+      var cls = r.verdict === 'go' ? 'sc-go' : r.verdict === 'marginal' ? 'sc-marginal' : 'sc-skip';
+      svg.push('<line class="sc-band ' + cls + '" x1="' + px.toFixed(1) + '" y1="' + yHi.toFixed(1) + '" x2="' + px.toFixed(1) + '" y2="' + yLo.toFixed(1) + '"/>');
+      svg.push('<circle class="sc-dot ' + cls + '" cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="3"><title>' + r.name + ': implied ' + fmtUsd(r.implied_value_usd) + ', band ' + fmtUsd(r.implied_lo25_usd) + '–' + fmtUsd(r.implied_hi75_usd) + ', multiple ' + fmtMult(m) + '</title></circle>');
+    });
+    svg.push('<text x="' + (W / 2) + '" y="' + (H - 4) + '" fill="#b8b2a4" font-size="12" text-anchor="middle">peer multiple (clamped, category ' + DATA.statistic + ' or global ' + fmtMult(DATA.global_multiple) + ') →</text>');
+    svg.push('</svg>');
+    var nGo = DATA.rows.filter(function (r) { return r.verdict === 'go'; }).length;
+    var section = el('section', { class: 'panel scatter-panel' },
+      el('div', { class: 'evidence-head' }, el('b', { text: 'CAPS VS BANDS — ALL ' + DATA.board_size + ' ROWS ON ONE PLOT' }),
+        el('span', { class: 'badges' }, el('span', { class: 'badge', text: 'rangeOf()' }), el('span', { class: 'badge', text: 'impliedValue()' })),
+        el('span', { class: 'sub', text: 'x: the peer multiple each row is priced from · y: implied value (square-root eased) · the vertical bar is that row\'s full P25–P75 band.' })),
+      el('div', { class: 'scatter-wrap' }),
+      el('div', { class: 'legend' },
+        el('span', null, el('i', { class: 'dot', style: 'background:#7dd87d' }), 'GO ' + DATA.rows.filter(function (r) { return r.verdict === 'go'; }).length),
+        el('span', null, el('i', { class: 'dot', style: 'background:#e0b64f' }), 'MARGINAL ' + DATA.rows.filter(function (r) { return r.verdict === 'marginal'; }).length),
+        el('span', null, el('i', { class: 'dot', style: 'background:#c96a5a' }), 'SKIP ' + DATA.rows.filter(function (r) { return r.verdict === 'skip'; }).length))
+    );
+    section.querySelector('.scatter-wrap').innerHTML = svg.join('');
+    return section;
+  }
+
   var dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', function () { state.selected = null; writeHash(); });
 
@@ -644,6 +707,7 @@
     shell.appendChild(accountingPanel());
     shell.appendChild(checksumPanel());
     shell.appendChild(evidencePanel());
+    shell.appendChild(scatterPanel());
     shell.appendChild(planPanel());
     shell.appendChild(controls());
     shell.appendChild(state.tab === 'pre-token' ? boardTable() : liveTable());
