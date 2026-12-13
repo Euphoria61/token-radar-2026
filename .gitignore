@@ -1,2 +1,5 @@
+# build outputs (the server regenerates /output; local run dirs are never committed)
 out/
 out2/
+*.log
+.DS_Store

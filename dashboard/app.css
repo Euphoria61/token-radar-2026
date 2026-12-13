@@ -1,5 +1,7 @@
-/* Launch Radar v6 theme: dark header strip + light evidence body, top-3 style. The palette, two
-   radii and two families are the whole style; everything else is spacing, a hairline and a type step. */
+/* Launch Radar v10 theme (peer-record edition): the same two radii and two families as v6, but the
+   evidence body is re-set for the per-category record panel — the page's centerpiece is the table of
+   the ten category multiples, so it gets a ruled frame, heavier numerals and its own column rhythm.
+   Everything else stays spacing, a hairline and a type step. */
 :root {
   --canvas: #f6f4ef;
   --surface: #ffffff;
@@ -108,6 +110,22 @@ a { color: var(--accent); }
 .evidence-grid td.num { font-family: var(--font-num); }
 .ladder tr.kept td { background: #f4faf7; }
 .ladder tr.dropped td.term { color: var(--muted); text-decoration: line-through; text-decoration-color: #d8b4b0; text-decoration-thickness: 1px; }
+
+/* ---- per-category peer-record panel (v10) ---- */
+.categories { margin-top: var(--step-3); padding: var(--step-4); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+.categories-head { display: flex; align-items: baseline; gap: var(--step-3); flex-wrap: wrap; }
+.categories-head b { font-family: var(--font-num); font-size: 12.5px; letter-spacing: 0.08em; }
+.categories-head .sub { flex: 1; min-width: 280px; }
+.categories table { margin-top: var(--step-3); width: 100%; border-collapse: collapse; font-size: 13px; }
+.categories th { font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border-bottom: 2px solid var(--ink); padding: var(--step-2); }
+.categories td { padding: var(--step-2) var(--step-3); border-bottom: 1px solid var(--border); }
+.categories tr:last-child td { border-bottom: 0; }
+.categories td.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; }
+.categories td.cat b { font-size: 13.5px; }
+.categories td.cat .sub { display: block; font-size: 11px; }
+.categories tr:nth-child(even) td { background: #faf9f5; }
+.cat-band { display: block; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #cfe6d9, #0d7a55); position: relative; min-width: 90px; }
+.cat-band i { position: absolute; top: -2px; width: 2px; height: 10px; background: var(--ink); border-radius: 1px; }
 
 /* ---- controls ---- */
 .controls { display: grid; gap: var(--step-2); padding: var(--step-3) 0; }
@@ -218,6 +236,7 @@ caption.sub { caption-side: top; text-align: left; padding: var(--step-2) var(--
   .kpi-band { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .evidence-grid { grid-template-columns: 1fr; }
   .top { margin: 0 calc(-1 * var(--step-4)); padding: var(--step-3) var(--step-4); }
+  .categories { overflow-x: auto; }
 }
 @media (max-width: 900px) {
   .shell { padding: 0 var(--step-3) var(--step-6); }
