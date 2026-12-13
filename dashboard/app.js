@@ -2,10 +2,10 @@
 // dashboard/ by main.ts) and renders: a dark header strip, a KPI band where every big number sits
 // beside the baseline it beat, a protocol accounting bar, a checksum badge row, a three-column
 // out-of-sample evidence block (value ladder / odds ladder / cohort record), a per-category
-// peer-multiple record table (the price records the board reads, with calibrated P25-P75 bands), a caps-vs-bands
-// scatter (every row's implied value against its peer multiple with the P25-P75 whisker drawn),
-// filter chips and a plan slider, and the board with an expandable farm plan and a costed fee
-// breakdown per row. No network: every byte it shows is in data.js.
+// peer-multiple record table (the price records the board reads, with calibrated P25-P75 bands),
+// a caps-vs-bands scatter (every row's implied value against its peer multiple with the P25-P75
+// whisker drawn), filter chips and a plan slider, and the board with an expandable farm plan and a
+// costed fee breakdown per row. No network: every byte it shows is in data.js.
 (function () {
   'use strict';
 
@@ -582,8 +582,7 @@
     var body = el('tbody');
     DATA.peer_table.forEach(function (e) {
       var mult = chosen(e);
-      var span = Math.max(e.hi - e.lo, 1e-9);
-      // band whisker as a bar: lo–hi drawn on a shared log-ish scale for a quick spread read
+      // band drawn as a spread bar: a quick read of how wide each category's pricing band is
       var widthPct = Math.min(100, Math.round((e.hi / (e.hi + e.lo)) * 100));
       body.appendChild(el('tr', null,
         el('td', null, el('b', { text: e.category })),
@@ -657,7 +656,6 @@
     });
     svg.push('<text x="' + (W / 2) + '" y="' + (H - 4) + '" fill="#b8b2a4" font-size="12" text-anchor="middle">peer multiple (clamped, category ' + DATA.statistic + ' or global ' + fmtMult(DATA.global_multiple) + ') →</text>');
     svg.push('</svg>');
-    var nGo = DATA.rows.filter(function (r) { return r.verdict === 'go'; }).length;
     var section = el('section', { class: 'panel scatter-panel' },
       el('div', { class: 'evidence-head' }, el('b', { text: 'CAPS VS BANDS — ALL ' + DATA.board_size + ' ROWS ON ONE PLOT' }),
         el('span', { class: 'badges' }, el('span', { class: 'badge', text: 'rangeOf()' }), el('span', { class: 'badge', text: 'impliedValue()' })),

@@ -27,7 +27,7 @@
 //     out-of-sample evidence block, filter chips, and board rows that expand into a costed, timed
 //     farm plan with a drop-vs-costs breakdown line
 //
-// v7 changelog (peer-cal-7, caps-and-bands edition — this rewrite):
+// v7 changelog (peer-cal-7, caps-and-bands edition):
 //   - a caps-vs-bands scatter joins the dashboard: every row of board.json plotted once, x = the
 //     clamped peer multiple the row is priced from, y = implied value on a square-root-eased
 //     scale, and each row's full P25-P75 band drawn as a vertical whisker, verdict-colored, with
@@ -44,11 +44,11 @@
 //   - no model change: peer-cal-8 numbers stand (walk-forward 1.1772, Brier 0.3165 vs 0.3488,
 //     checksum 3b4bfff0); this pass is about how the evidence reads, not what it claims
 //
-// v10 changelog (peer-cal-10, peer-record edition — this session's edit):
+// v10 changelog (peer-cal-10, peer-record edition — this session's rewrite):
 //   - a per-category peer-multiple record table joins the evidence block, above the scatter:
 //     one row per category with trading peers, the MC/TVL multiple the board actually reads
 //     (the held-out-chosen geomean, with the losing statistic printed beside it), and the
-//     calibrated P25–P75 band each row's implied-value range inherits, drawn as a spread bar.
+//     calibrated P25-P75 band each row's implied-value range inherits, drawn as a spread bar.
 //     This is the record the value ladder's first rung ("flat category multiple") is built on,
 //     promoted from the bottom-of-page peer panel to headline evidence.
 //   - no model change: peer-cal-8 numbers stand; the gate caps and the pipeline are untouched.
