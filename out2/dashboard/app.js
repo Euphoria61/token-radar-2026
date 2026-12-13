@@ -1,7 +1,8 @@
-// Launch Radar's plain dashboard (v7, caps-and-bands edition). Reads window.RADAR (written beside
+// Launch Radar's plain dashboard (v10, peer-record edition). Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders: a dark header strip, a KPI band where every big number sits
 // beside the baseline it beat, a protocol accounting bar, a checksum badge row, a three-column
-// out-of-sample evidence block (value ladder / odds ladder / cohort record), a caps-vs-bands
+// out-of-sample evidence block (value ladder / odds ladder / cohort record), a per-category
+// peer-multiple record table (the price records the board reads, with calibrated P25-P75 bands), a caps-vs-bands
 // scatter (every row's implied value against its peer multiple with the P25-P75 whisker drawn),
 // filter chips and a plan slider, and the board with an expandable farm plan and a costed fee
 // breakdown per row. No network: every byte it shows is in data.js.
@@ -568,6 +569,47 @@
     );
   }
 
+  // ---- v10: per-category peer-multiple record panel ----
+  // The board's price evidence, one row per category: how many protocols already trade there,
+  // the multiple the board actually reads (the chosen statistic), and the calibrated P25-P75 band
+  // that row's implied-value range inherits. This is the record table the value ladder's first
+  // rung ("flat category multiple") is built on.
+  function categoryPanel() {
+    var stat = DATA.statistic;
+    var chosen = function (e) { return stat === 'geomean' ? e.geomean_mc_tvl : e.median_mc_tvl; };
+    var other = function (e) { return stat === 'geomean' ? e.median_mc_tvl : e.geomean_mc_tvl; };
+    var otherLabel = stat === 'geomean' ? 'median' : 'geomean';
+    var body = el('tbody');
+    DATA.peer_table.forEach(function (e) {
+      var mult = chosen(e);
+      var span = Math.max(e.hi - e.lo, 1e-9);
+      // band whisker as a bar: lo–hi drawn on a shared log-ish scale for a quick spread read
+      var widthPct = Math.min(100, Math.round((e.hi / (e.hi + e.lo)) * 100));
+      body.appendChild(el('tr', null,
+        el('td', null, el('b', { text: e.category })),
+        el('td', { class: 'num', text: String(e.live_peers) }),
+        el('td', { class: 'num' }, el('b', { class: 'num implied-big', text: fmtMult(mult) }),
+          el('span', { class: 'sub', text: ' (' + otherLabel + ' ' + fmtMult(other(e)) + ')' })),
+        el('td', null, el('div', { class: 'bar' }, el('i', { style: 'width:' + Math.max(4, widthPct) + '%' })),
+          el('span', { class: 'range', text: fmtMult(e.lo) + ' – ' + fmtMult(e.hi) }))
+      ));
+    });
+    return el('section', { class: 'panel evidence peer-record' },
+      el('div', { class: 'evidence-head' },
+        el('b', { text: 'PEER MULTIPLES BY CATEGORY — THE ' + DATA.peer_table.length + ' PRICE RECORDS THE BOARD READS' }),
+        el('span', { class: 'badges' }, el('span', { class: 'badge', text: 'peerTable()' }), el('span', { class: 'badge', text: stat + 'Of()' })),
+        el('span', { class: 'sub', text: stat + ' chosen by held-out log miss (' + (stat === 'geomean' ? DATA.validation.statistic_geomean_miss : DATA.validation.statistic_median_miss).toFixed(3) + ' vs ' + (stat === 'geomean' ? DATA.validation.statistic_median_miss : DATA.validation.statistic_geomean_miss).toFixed(3) + '); bands are calibrated P25–P75 (factor ' + DATA.validation.band_calibration.toFixed(2) + '); categories under ' + DATA.model.min_peers + ' peers fall back to the global ' + fmtMult(DATA.global_multiple) })),
+      el('div', { class: 'table-wrap' }, el('table', { class: 'ladder' },
+        el('thead', null, el('tr', null,
+          el('th', { text: 'CATEGORY' }),
+          el('th', { text: 'TRADING PEERS' }),
+          el('th', { text: 'MC/TVL MULTIPLE READ' }),
+          el('th', { text: 'CALIBRATED P25–P75 BAND' }))),
+        body
+      ))
+    );
+  }
+
   // ---- caps vs bands scatter: implied value against the peer multiple, band drawn as a whisker ----
   // Every row of board.json plotted once, in SVG, no library: x = clamped peer multiple,
   // y = implied value (log-ish squash), and a vertical bar from P25 to P75 so the reader can see
@@ -707,6 +749,7 @@
     shell.appendChild(accountingPanel());
     shell.appendChild(checksumPanel());
     shell.appendChild(evidencePanel());
+    shell.appendChild(categoryPanel());
     shell.appendChild(scatterPanel());
     shell.appendChild(planPanel());
     shell.appendChild(controls());

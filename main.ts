@@ -38,11 +38,20 @@
 //     and tested held-out twice, token odds from the peers' record)
 //   - the screenshot pass re-renders board / detail / filtered views after the scatter mounts
 //
-// v9 changelog (peer-cal-9, framing edition — this session's edit):
+// v9 changelog (peer-cal-9, framing edition):
 //   - the board screenshot is re-framed to end at the out-of-sample evidence block: the
 //     caps-vs-bands scatter panel is never half-cut at the bottom edge of the board shot
 //   - no model change: peer-cal-8 numbers stand (walk-forward 1.1772, Brier 0.3165 vs 0.3488,
 //     checksum 3b4bfff0); this pass is about how the evidence reads, not what it claims
+//
+// v10 changelog (peer-cal-10, peer-record edition — this session's edit):
+//   - a per-category peer-multiple record table joins the evidence block, above the scatter:
+//     one row per category with trading peers, the MC/TVL multiple the board actually reads
+//     (the held-out-chosen geomean, with the losing statistic printed beside it), and the
+//     calibrated P25–P75 band each row's implied-value range inherits, drawn as a spread bar.
+//     This is the record the value ladder's first rung ("flat category multiple") is built on,
+//     promoted from the bottom-of-page peer panel to headline evidence.
+//   - no model change: peer-cal-8 numbers stand; the gate caps and the pipeline are untouched.
 //
 // Pipeline, in order:
 //   1. read the sealed snapshot (--input <file|dir>, /input by default)
