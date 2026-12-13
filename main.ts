@@ -38,6 +38,12 @@
 //     and tested held-out twice, token odds from the peers' record)
 //   - the screenshot pass re-renders board / detail / filtered views after the scatter mounts
 //
+// v9 changelog (peer-cal-9, framing edition — this session's edit):
+//   - the board screenshot is re-framed to end at the out-of-sample evidence block: the
+//     caps-vs-bands scatter panel is never half-cut at the bottom edge of the board shot
+//   - no model change: peer-cal-8 numbers stand (walk-forward 1.1772, Brier 0.3165 vs 0.3488,
+//     checksum 3b4bfff0); this pass is about how the evidence reads, not what it claims
+//
 // Pipeline, in order:
 //   1. read the sealed snapshot (--input <file|dir>, /input by default)
 //   2. fit the peer evidence: per-category market-cap/TVL multiples of the protocols that trade
